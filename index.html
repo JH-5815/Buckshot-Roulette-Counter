@@ -1,0 +1,2354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080706">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="恶魔轮盘装弹计数器：选择实弹与空包弹数量，逐发标记弹仓；可点击白色子弹预知指定位置的颜色，计数自动同步。">
+  <title>恶魔轮盘 · 装弹计数</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0908'/%3E%3Cpath d='M24 13h16v29H24z' fill='%23c9352b'/%3E%3Cpath d='M19 42h26v7H19z' fill='%238c1c17'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #080706;
+      --surface: #0f0e0c;
+      --surface-2: #141210;
+      --line: rgba(238, 230, 216, 0.12);
+      --line-strong: rgba(238, 230, 216, 0.23);
+      --bone: #f0e7d8;
+      --text: #e7ddce;
+      --text-dim: #c8bdae;
+      --muted: #93897b;
+      --ember: #d6a45e;
+      --ember-bright: #ebbd78;
+      --font-body: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+      --font-ui: "Bahnschrift", "DIN Alternate", "Segoe UI", "Microsoft YaHei", sans-serif;
+      --font-display: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "SimSun", serif;
+      --ease: cubic-bezier(0.22, 0.75, 0.22, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      min-height: 100%;
+      background: var(--bg);
+      scrollbar-color: #3b3228 #0a0908;
+      scrollbar-width: thin;
+    }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #0a0908; }
+    ::-webkit-scrollbar-thumb {
+      border: 2px solid #0a0908;
+      border-radius: 999px;
+      background: #332b22;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: #4b3d2f; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      color: var(--text);
+      font-family: var(--font-body);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(1100px 660px at 50% -15%, rgba(154, 39, 27, 0.34), rgba(154, 39, 27, 0) 66%),
+        radial-gradient(760px 520px at 98% 28%, rgba(210, 161, 90, 0.06), transparent 67%),
+        linear-gradient(180deg, #0a0908 0%, #070605 52%, #090807 100%);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button { font: inherit; color: inherit; touch-action: manipulation; }
+    svg { display: block; }
+    [hidden] { display: none !important; }
+    ::selection { background: rgba(213, 69, 56, 0.5); color: #fff7ee; }
+
+    .svg-sprite {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      opacity: 0.05;
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.85'/%3E%3C/svg%3E");
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      width: min(100%, 980px);
+      min-height: 100vh;
+      min-height: 100svh;
+      margin: 0 auto;
+      padding: 0 24px 28px;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--ember);
+      outline-offset: 3px;
+    }
+    /* ---------- Shell icon ---------- */
+    .shell {
+      --shell-hull: #e8e0d2;
+      --shell-hull-light: #fffaf0;
+      --shell-hull-dark: #b8ad9c;
+      --shell-base: #c7c1b5;
+      --shell-base-light: #f6f2e9;
+      --shell-base-dark: #817b70;
+      --shell-rim: #d6d0c4;
+      --shell-ink: #6d6254;
+      --shell-outline: #17130e;
+      display: inline-block;
+      flex: 0 0 auto;
+      width: 48px;
+      aspect-ratio: 80 / 168;
+      line-height: 0;
+      transition: width 0.45s var(--ease), opacity 0.25s ease;
+    }
+    .shell--empty {
+      --shell-hull: #e8e0d2;
+      --shell-hull-light: #fffaf0;
+      --shell-hull-dark: #b8ad9c;
+      --shell-base: #c7c1b5;
+      --shell-base-light: #f6f2e9;
+      --shell-base-dark: #817b70;
+      --shell-rim: #d6d0c4;
+      --shell-ink: #6d6254;
+      --shell-outline: #17130e;
+    }
+    .shell--live {
+      --shell-hull: #c13329;
+      --shell-hull-light: #f06456;
+      --shell-hull-dark: #6e130f;
+      --shell-base: #8c1c17;
+      --shell-base-light: #d65e50;
+      --shell-base-dark: #440b08;
+      --shell-rim: #9d251e;
+      --shell-ink: #ffd9ce;
+      --shell-outline: #180605;
+    }
+    .shell--blank {
+      --shell-hull: #8a9199;
+      --shell-hull-light: #c9cdd2;
+      --shell-hull-dark: #4c5157;
+      --shell-base: #646a70;
+      --shell-base-light: #afb5bb;
+      --shell-base-dark: #34383d;
+      --shell-rim: #787f86;
+      --shell-ink: #e9ecef;
+      --shell-outline: #0f1113;
+    }
+    .shell > svg {
+      width: 100%;
+      height: auto;
+      overflow: visible;
+      filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.48));
+    }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 24px 0 19px;
+      border-bottom: 1px solid var(--line);
+      animation: rise-in 0.7s var(--ease) both;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-width: 0;
+    }
+    .brand__seal {
+      position: relative;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 49px;
+      height: 49px;
+      border: 1px solid rgba(238, 230, 216, 0.17);
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 30%, rgba(213, 69, 56, 0.25), rgba(10, 8, 7, 0.55) 66%),
+        #0c0b0a;
+      box-shadow:
+        inset 0 0 0 3px rgba(0, 0, 0, 0.3),
+        inset 0 0 0 4px rgba(238, 230, 216, 0.06),
+        0 8px 22px rgba(0, 0, 0, 0.35);
+    }
+    .brand__seal::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+      border: 1px dashed rgba(238, 230, 216, 0.11);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .brand__shell { width: 15px; }
+    .brand__copy { min-width: 0; }
+    .brand__title {
+      margin: 0;
+      color: var(--bone);
+      font-family: var(--font-display);
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.09em;
+      white-space: nowrap;
+      text-shadow: 0 2px 22px rgba(0, 0, 0, 0.65);
+    }
+    .brand__sub {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 10px;
+      letter-spacing: 0.19em;
+      line-height: 1.3;
+      white-space: nowrap;
+      text-transform: uppercase;
+    }
+    .brand__sub .dot {
+      display: inline-block;
+      margin: 0 5px 0 3px;
+      color: var(--ember);
+    }
+    .topbar__actions {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex: 0 0 auto;
+    }
+    .ga-chip {
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .reset-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid rgba(214, 164, 94, 0.3);
+      border-radius: 999px;
+      background: rgba(214, 164, 94, 0.07);
+      color: var(--ember-bright);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.16s ease;
+    }
+    .reset-btn:hover {
+      border-color: rgba(214, 164, 94, 0.62);
+      background: rgba(214, 164, 94, 0.14);
+      transform: translateY(-1px);
+    }
+    .reset-btn:active { transform: translateY(0); }
+    .reset-btn .icon { transition: transform 0.55s var(--ease); }
+    .reset-btn:hover .icon { transform: rotate(-170deg); }
+    .icon {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* ---------- Layout & section headings ---------- */
+    .main {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: clamp(28px, 4vw, 38px);
+      padding-top: clamp(24px, 3.2vw, 36px);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.28em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 16px;
+      height: 1px;
+      background: var(--ember);
+      opacity: 0.8;
+    }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px 24px;
+      margin-bottom: 16px;
+    }
+    .section-head__title h2 {
+      margin: 5px 0 0;
+      color: var(--bone);
+      font-family: var(--font-display);
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: 0.08em;
+    }
+    .section-head__hint {
+      margin: 0 0 5px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      line-height: 1.5;
+      text-align: right;
+    }
+
+    /* ---------- Loadout cards ---------- */
+    .setup { animation: rise-in 0.75s 0.06s var(--ease) both; }
+    .ammo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(10px, 2vw, 20px);
+    }
+    .ammo-card {
+      --tone-rgb: 213, 69, 56;
+      --tone: #ef6a5d;
+      --tone-deep: #a4251d;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      padding: clamp(14px, 2vw, 21px) clamp(12px, 2.4vw, 24px) clamp(14px, 1.9vw, 19px);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008) 36%),
+        #0f0e0c;
+      box-shadow:
+        0 22px 55px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      transition: border-color 0.3s ease, background 0.3s ease;
+      animation: rise-in 0.75s var(--ease) both;
+    }
+    .ammo-card--live { animation-delay: 0.12s; }
+    .ammo-card--blank {
+      --tone-rgb: 160, 168, 176;
+      --tone: #c5cbd1;
+      --tone-deep: #6d737a;
+      animation-delay: 0.19s;
+    }
+    .ammo-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background:
+        radial-gradient(70% 58% at 50% 39%, rgba(var(--tone-rgb), 0.13), transparent 71%),
+        repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.013) 0 1px, transparent 1px 8px);
+      pointer-events: none;
+    }
+    .ammo-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 15%;
+      right: 15%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(var(--tone-rgb), 0.75), transparent);
+      pointer-events: none;
+    }
+    .ammo-card[data-selected="true"] { border-color: rgba(var(--tone-rgb), 0.3); }
+    .ammo-card__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ammo-card__name {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0;
+      color: var(--bone);
+      font-size: clamp(18px, 2.05vw, 22px);
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      line-height: 1.2;
+    }
+    .ammo-card__dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--tone);
+      box-shadow: 0 0 12px rgba(var(--tone-rgb), 0.68);
+    }
+    .ammo-card__en {
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 10px;
+      letter-spacing: 0.25em;
+      line-height: 1;
+    }
+    .ammo-card__stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-top: clamp(4px, 1vw, 9px);
+    }
+    .ammo-card__shell {
+      width: clamp(50px, 7vw, 68px);
+      animation: shell-float 7s ease-in-out infinite;
+    }
+    .ammo-card--blank .ammo-card__shell { animation-delay: -2.6s; }
+    .ammo-card__shell > svg { filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.56)); }
+    .ammo-count {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      margin-top: 5px;
+    }
+    .ammo-count__caption {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      line-height: 1.25;
+    }
+    .ammo-count__line {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 5px;
+      min-height: 45px;
+    }
+    .ammo-count__num {
+      display: inline-block;
+      min-width: 0.7em;
+      color: var(--bone);
+      font-family: var(--font-ui);
+      font-size: clamp(35px, 4.7vw, 49px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.01em;
+      line-height: 1;
+      text-align: center;
+      transition: color 0.25s ease;
+    }
+    .ammo-count__unit {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1;
+    }
+    .ammo-card[data-selected="false"] .ammo-count__num {
+      color: var(--muted);
+      opacity: 0.62;
+    }
+    .ammo-card[data-selected="false"] .ammo-count__unit { display: none; }
+    .ammo-card.is-exhausted .ammo-count__num { color: var(--muted); }
+
+    .pick-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(5px, 0.8vw, 9px);
+      margin-top: clamp(10px, 1.4vw, 15px);
+    }
+    .pick {
+      position: relative;
+      display: grid;
+      place-items: center;
+      height: clamp(38px, 4vw, 46px);
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.025);
+      color: var(--text-dim);
+      font-family: var(--font-ui);
+      font-size: clamp(17px, 1.8vw, 20px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      cursor: pointer;
+      transition:
+        border-color 0.18s ease,
+        background 0.18s ease,
+        color 0.18s ease,
+        transform 0.14s ease,
+        box-shadow 0.18s ease;
+    }
+    .pick[aria-pressed="false"]:hover {
+      border-color: rgba(var(--tone-rgb), 0.52);
+      background: rgba(var(--tone-rgb), 0.11);
+      color: var(--bone);
+    }
+    .pick:active { transform: scale(0.96); }
+    .pick[aria-pressed="true"] {
+      border-color: rgba(255, 255, 255, 0.27);
+      background: linear-gradient(180deg, #d84b3f 0%, #8e1f18 100%);
+      color: #fff7f2;
+      box-shadow:
+        0 8px 22px rgba(var(--tone-rgb), 0.27),
+        inset 0 1px 0 rgba(255, 255, 255, 0.24);
+      transform: translateY(-1px);
+    }
+    .ammo-card--blank .pick[aria-pressed="true"] {
+      border-color: rgba(255, 255, 255, 0.38);
+      background: linear-gradient(180deg, #c6cbd0 0%, #8f969d 100%);
+      color: #111315;
+      box-shadow:
+        0 8px 22px rgba(160, 168, 176, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.46);
+    }
+
+    .app.is-playing {
+      padding-bottom: 14px;
+    }
+    .app.is-playing .main {
+      gap: clamp(18px, 2.4vw, 26px);
+      padding-top: clamp(18px, 2.2vw, 26px);
+    }
+    .app.is-playing .setup .section-head { display: none; }
+    .app.is-playing .ammo-card { padding-top: 12px; padding-bottom: 12px; }
+    .app.is-playing .ammo-card__stage { padding-top: 2px; }
+    .app.is-playing .ammo-card__shell {
+      width: clamp(32px, 3.4vw, 36px);
+      animation-play-state: paused;
+    }
+    .app.is-playing .ammo-card__shell > svg { filter: drop-shadow(0 8px 11px rgba(0, 0, 0, 0.5)); }
+    .app.is-playing .pick-grid { display: none; }
+    .app.is-playing .ammo-count { margin-top: 2px; }
+    .app.is-playing .ammo-count__line { min-height: 36px; }
+    .app.is-playing .ammo-count__num { font-size: clamp(30px, 3.6vw, 38px); }
+
+    /* ---------- Board ---------- */
+    .board {
+      --mag-shell-w: clamp(28px, 9vw, 48px);
+      --mag-gap: clamp(4px, 1.2vw, 12px);
+      --pool-shell-w: clamp(22px, 3.3vw, 34px);
+      --pool-gap: clamp(3px, 0.7vw, 8px);
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      padding: clamp(16px, 2.4vw, 24px) clamp(12px, 2.7vw, 28px) clamp(14px, 2vw, 20px);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.032), rgba(255, 255, 255, 0.007) 34%),
+        #0d0c0a;
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.4),
+        inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .board::before {
+      content: "";
+      position: absolute;
+      top: -160px;
+      left: 25%;
+      z-index: -1;
+      width: 50%;
+      height: 300px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(190, 45, 34, 0.17), transparent 67%);
+      pointer-events: none;
+    }
+    .board:focus { outline: none; }
+    .board__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px 14px;
+      margin-bottom: 14px;
+    }
+    .board__head h2 {
+      margin: 5px 0 0;
+      color: var(--bone);
+      font-family: var(--font-display);
+      font-size: clamp(25px, 2.7vw, 31px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: 0.08em;
+    }
+    .board__tools {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding-bottom: 1px;
+    }
+    .progress {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 3px;
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.25);
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .progress__num {
+      color: var(--ember-bright);
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .progress__slash,
+    .progress__total {
+      color: var(--text-dim);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .progress__label {
+      margin-left: 4px;
+      font-family: var(--font-body);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+    }
+    .undo-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 32px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      line-height: 1;
+      cursor: pointer;
+      transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+    }
+    .undo-btn .icon { width: 13px; height: 13px; }
+    .undo-btn:hover {
+      border-color: var(--line-strong);
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--bone);
+    }
+    .undo-btn[aria-disabled="true"] {
+      opacity: 0.33;
+      cursor: not-allowed;
+    }
+    .undo-btn[aria-disabled="true"]:hover {
+      border-color: var(--line);
+      background: transparent;
+      color: var(--text-dim);
+    }
+
+    .magazine {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: var(--mag-gap);
+      padding: 38px clamp(6px, 2vw, 20px) 12px;
+      overflow: visible;
+      border: 1px solid rgba(238, 230, 216, 0.09);
+      border-radius: 13px;
+      background:
+        radial-gradient(62% 100% at 50% 100%, rgba(255, 255, 255, 0.06), transparent 73%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.38), rgba(255, 255, 255, 0.015)),
+        #0a0908;
+      box-shadow:
+        inset 0 14px 28px rgba(0, 0, 0, 0.55),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .magazine::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.022);
+      pointer-events: none;
+    }
+    .magazine__slot {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 0;
+      perspective: 460px;
+    }
+    .magazine__slot .shell { width: var(--mag-shell-w); }
+    .magazine__slot.is-next > .shell,
+    .magazine__slot.is-next > .slot-btn { transform: translateY(-2px); }
+    .magazine__slot.is-next .shell > svg {
+      filter:
+        drop-shadow(0 0 12px rgba(214, 164, 94, 0.35))
+        drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
+    }
+    .slot-btn {
+      display: block;
+      width: var(--mag-shell-w);
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: none;
+      color: inherit;
+      line-height: 0;
+      cursor: pointer;
+      perspective: 460px;
+      transition: transform 0.18s var(--ease);
+    }
+    .slot-btn .shell { width: var(--mag-shell-w); }
+    .slot-btn--empty:hover,
+    .slot-btn--fire:hover { transform: translateY(-2px); }
+    .slot-btn--empty:hover .shell > svg,
+    .slot-btn--fire:hover .shell > svg {
+      filter:
+        drop-shadow(0 0 14px rgba(214, 164, 94, 0.42))
+        drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
+    }
+    .slot-btn--empty:focus-visible,
+    .slot-btn--fire:focus-visible {
+      outline: 2px solid var(--ember-bright);
+      outline-offset: 4px;
+    }
+    .slot-btn--empty.is-open {
+      outline: 2px solid var(--ember-bright);
+      outline-offset: 4px;
+      box-shadow: 0 0 0 7px rgba(214, 164, 94, 0.08);
+    }
+    .slot-btn--empty.is-open .shell > svg {
+      filter:
+        drop-shadow(0 0 17px rgba(214, 164, 94, 0.62))
+        drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
+    }
+    .magazine__slot.is-fired .shell {
+      opacity: 0.36;
+      filter: saturate(0.45);
+    }
+    .shot-index {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.5em;
+      height: 20px;
+      margin-top: 5px;
+      color: var(--text-dim);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
+      line-height: 1;
+      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+    }
+    .shot-index.is-first {
+      color: var(--ember-bright);
+      font-size: 13px;
+      text-shadow: 0 0 10px rgba(214, 164, 94, 0.34);
+    }
+    .shot-index.is-fired { visibility: hidden; }
+    .next-tag {
+      position: absolute;
+      top: -34px;
+      left: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      color: var(--ember-bright);
+      font-family: var(--font-body);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      line-height: 1;
+      white-space: nowrap;
+      text-shadow: 0 0 14px rgba(214, 164, 94, 0.35);
+      transform: translateX(-50%);
+      animation: tag-in 0.32s var(--ease) both;
+      pointer-events: none;
+    }
+    .next-tag__text { display: block; }
+    .next-tag__arrow {
+      display: block;
+      width: 9px;
+      height: 9px;
+      border-right: 1.8px solid currentColor;
+      border-bottom: 1.8px solid currentColor;
+      color: #f4c66c;
+      filter: drop-shadow(0 0 8px rgba(243, 196, 113, 0.8));
+      transform: rotate(45deg);
+      animation: next-arrow-blink 1.15s ease-in-out infinite;
+    }
+
+    .board__rule {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 17px 0 12px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      line-height: 1.4;
+    }
+    .board__rule span {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--line) 22%, var(--line) 78%, transparent);
+    }
+    .board__rule em {
+      font-style: normal;
+      white-space: nowrap;
+    }
+
+    .pools {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(8px, 1vw, 12px);
+    }
+    .pool {
+      --tone-rgb: 213, 69, 56;
+      --tone: #ef6a5d;
+      --tone-soft: rgba(213, 69, 56, 0.11);
+      --tone-line: rgba(213, 69, 56, 0.28);
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(74px, 108px) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: clamp(8px, 1.6vw, 18px);
+      width: 100%;
+      padding: clamp(9px, 1.3vw, 14px) clamp(12px, 2vw, 20px);
+      border: 1px solid var(--tone-line);
+      border-radius: 12px;
+      background: linear-gradient(90deg, var(--tone-soft), rgba(255, 255, 255, 0.012) 56%, rgba(255, 255, 255, 0.02));
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.16s ease,
+        background 0.2s ease,
+        opacity 0.2s ease;
+    }
+    .pool--blank {
+      --tone-rgb: 160, 168, 176;
+      --tone: #c5cbd1;
+      --tone-soft: rgba(160, 168, 176, 0.1);
+      --tone-line: rgba(180, 187, 195, 0.24);
+    }
+    .pool:not([aria-disabled="true"]):hover {
+      border-color: rgba(var(--tone-rgb), 0.55);
+      background: linear-gradient(90deg, rgba(var(--tone-rgb), 0.18), rgba(255, 255, 255, 0.018) 58%, rgba(255, 255, 255, 0.025));
+      box-shadow: 0 0 0 1px rgba(var(--tone-rgb), 0.07), 0 10px 28px rgba(0, 0, 0, 0.25);
+      transform: translateY(-1px);
+    }
+    .pool:not([aria-disabled="true"]):active {
+      transform: translateY(0) scale(0.995);
+    }
+    .pool[aria-disabled="true"] {
+      opacity: 0.4;
+      filter: saturate(0.68);
+      cursor: not-allowed;
+    }
+    .pool__label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .pool__dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--tone);
+      box-shadow: 0 0 10px rgba(var(--tone-rgb), 0.65);
+    }
+    .pool__name {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      color: var(--bone);
+      font-size: clamp(15px, 1.9vw, 18px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .pool__en {
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+    }
+    .pool__shells {
+      display: flex;
+      align-items: center;
+      gap: var(--pool-gap);
+      min-width: 0;
+      min-height: calc(var(--pool-shell-w) * 2.1);
+    }
+    .pool__shells .shell { width: var(--pool-shell-w); }
+    .pool__shells .shell > svg { filter: drop-shadow(0 7px 9px rgba(0, 0, 0, 0.45)); }
+    .pool__empty {
+      padding-left: 2px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      line-height: 1;
+    }
+    .pool__count {
+      display: flex;
+      align-items: baseline;
+      justify-content: flex-end;
+      gap: 4px;
+      justify-self: end;
+      min-width: 34px;
+      font-variant-numeric: tabular-nums;
+    }
+    .pool__num {
+      display: inline-block;
+      color: var(--tone);
+      font-family: var(--font-ui);
+      font-size: clamp(25px, 3vw, 32px);
+      font-weight: 700;
+      line-height: 1;
+    }
+    .pool__unit {
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1;
+    }
+
+    .board__hint {
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      line-height: 1.65;
+      text-align: center;
+    }
+    .board__hint::before {
+      content: "";
+      display: inline-block;
+      width: 4px;
+      height: 4px;
+      margin: 0 8px 2px 0;
+      border-radius: 50%;
+      background: var(--ember);
+      opacity: 0.85;
+      vertical-align: middle;
+    }
+
+    .fire-action {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .fire-action__text {
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      line-height: 1.5;
+      text-align: center;
+    }
+    .fire-action__text strong {
+      color: var(--ember-bright);
+      font-weight: 700;
+    }
+    .fire-next-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 15px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 9px;
+      background: linear-gradient(180deg, #ecc17d 0%, #c48f46 100%);
+      color: #1a1208;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(196, 143, 70, 0.22);
+      transition: filter 0.2s ease, transform 0.16s ease;
+    }
+    .fire-next-btn:hover {
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+    .fire-next-btn:active { transform: translateY(0); }
+    .fire-next-btn .icon {
+      width: 14px;
+      height: 14px;
+      stroke-width: 2.4;
+    }
+
+    .complete {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      margin-top: 14px;
+      padding: 12px 16px;
+      border: 1px solid rgba(214, 164, 94, 0.28);
+      border-radius: 12px;
+      background: linear-gradient(90deg, rgba(214, 164, 94, 0.1), rgba(214, 164, 94, 0.025));
+    }
+    .complete__text {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .complete__text strong {
+      color: var(--ember-bright);
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      line-height: 1.2;
+    }
+    .complete__text span {
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.03em;
+    }
+    .btn-ember {
+      flex: none;
+      height: 38px;
+      padding: 0 17px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 9px;
+      background: linear-gradient(180deg, #ecc17d 0%, #c48f46 100%);
+      color: #1a1208;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(196, 143, 70, 0.22);
+      transition: filter 0.2s ease, transform 0.16s ease;
+    }
+    .btn-ember:hover {
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+    .btn-ember:active { transform: translateY(0); }
+
+    /* ---------- Phone pre-read chooser ---------- */
+    .pop-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(5, 4, 3, 0.34);
+    }
+    .color-pop {
+      position: fixed;
+      z-index: 101;
+      width: min(266px, calc(100vw - 24px));
+      padding: 13px 13px 12px;
+      border: 1px solid rgba(238, 230, 216, 0.18);
+      border-radius: 14px;
+      background: #13100e;
+      color: var(--text);
+      box-shadow:
+        0 26px 60px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(0, 0, 0, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .color-pop__arrow {
+      position: absolute;
+      left: var(--arrow-x, 50%);
+      width: 10px;
+      height: 10px;
+      border: 1px solid rgba(238, 230, 216, 0.18);
+      background: #13100e;
+      pointer-events: none;
+      transform: translateX(-50%) rotate(45deg);
+    }
+    .color-pop[data-placement="above"] .color-pop__arrow {
+      bottom: -6px;
+      border-top-color: transparent;
+      border-left-color: transparent;
+    }
+    .color-pop[data-placement="below"] .color-pop__arrow {
+      top: -6px;
+      border-right-color: transparent;
+      border-bottom-color: transparent;
+    }
+    .color-pop__head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .color-pop__heading {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .color-pop__kicker {
+      color: var(--ember);
+      font-family: var(--font-ui);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      line-height: 1;
+    }
+    .color-pop__title {
+      color: var(--bone);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.35;
+    }
+    .color-pop__close {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 28px;
+      height: 28px;
+      margin-top: -3px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--text-dim);
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .color-pop__close:hover {
+      border-color: var(--line-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--bone);
+    }
+    .color-pop__close .icon { width: 12px; height: 12px; }
+    .color-pop__choices {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .color-choice {
+      --tone-rgb: 213, 69, 56;
+      --tone-soft: rgba(213, 69, 56, 0.13);
+      --tone-line: rgba(213, 69, 56, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      min-height: 48px;
+      padding: 8px 9px;
+      border: 1px solid var(--tone-line);
+      border-radius: 10px;
+      background: var(--tone-soft);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition:
+        border-color 0.2s ease,
+        background 0.2s ease,
+        transform 0.16s ease,
+        opacity 0.2s ease;
+    }
+    .color-choice--blank {
+      --tone-rgb: 160, 168, 176;
+      --tone-soft: rgba(160, 168, 176, 0.11);
+      --tone-line: rgba(180, 187, 195, 0.26);
+    }
+    .color-choice:hover:not(:disabled) {
+      border-color: rgba(var(--tone-rgb), 0.58);
+      background: rgba(var(--tone-rgb), 0.21);
+      transform: translateY(-1px);
+    }
+    .color-choice:active:not(:disabled) { transform: translateY(0); }
+    .color-choice:disabled {
+      opacity: 0.38;
+      filter: saturate(0.55);
+      cursor: not-allowed;
+    }
+    .color-choice__icon { display: flex; flex: none; }
+    .color-choice__icon .shell { width: 13px; }
+    .color-choice__icon .shell > svg { filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.4)); }
+    .color-choice__copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .color-choice__name {
+      color: var(--bone);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .color-choice__remain {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.02em;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: auto;
+      padding-top: 34px;
+      color: rgba(147, 137, 123, 0.66);
+      font-family: var(--font-display);
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+    .footer span:first-child,
+    .footer span:last-child {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--line));
+    }
+    .footer span:last-child { background: linear-gradient(90deg, var(--line), transparent); }
+
+    @keyframes shell-float {
+      0%, 100% { transform: translateY(0) rotate(-1.1deg); }
+      50% { transform: translateY(-4px) rotate(1.1deg); }
+    }
+    @keyframes rise-in {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes tag-in {
+      from { opacity: 0; transform: translate(-50%, 4px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    @keyframes next-arrow-blink {
+      0%, 100% { opacity: 1; transform: translateY(0) rotate(45deg); }
+      50% { opacity: 0.2; transform: translateY(2px) rotate(45deg); }
+    }
+
+    /* ---------- Playing HUD ---------- */
+    @media (min-width: 700px) {
+      .app.is-playing { padding-bottom: 6px; }
+      .app.is-playing .footer { display: none; }
+      .app.is-playing .ammo-card {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(28px, 4.4vw, 48px);
+        padding: 12px 22px;
+      }
+      .app.is-playing .ammo-card__head {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 6px;
+      }
+      .app.is-playing .ammo-card__name { font-size: 21px; }
+      .app.is-playing .ammo-card__stage { padding-top: 0; }
+      .app.is-playing .ammo-card__shell { width: 36px; }
+      .app.is-playing .ammo-count { margin-top: 1px; }
+      .app.is-playing .ammo-count__caption { font-size: 9px; letter-spacing: 0.18em; }
+      .app.is-playing .ammo-count__line { min-height: 0; }
+      .app.is-playing .ammo-count__num { font-size: 34px; }
+    }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 760px) {
+      .app { padding: 0 18px 24px; }
+      .topbar { padding: 19px 0 16px; }
+      .brand { gap: 11px; }
+      .brand__seal { width: 43px; height: 43px; }
+      .brand__shell { width: 14px; }
+      .brand__title { font-size: 25px; }
+      .brand__sub { margin-top: 5px; font-size: 9px; letter-spacing: 0.15em; }
+      .ga-chip { display: none; }
+      .main { gap: 28px; padding-top: 24px; }
+    }
+    @media (max-width: 560px) {
+      .app { padding: 0 14px 22px; }
+      .topbar { gap: 10px; padding: 16px 0 14px; }
+      .brand__seal { width: 38px; height: 38px; }
+      .brand__seal::after { inset: -4px; }
+      .brand__title { font-size: 23px; letter-spacing: 0.07em; }
+      .brand__sub { font-size: 8.5px; letter-spacing: 0.11em; }
+      .reset-btn { height: 33px; padding: 0 11px; gap: 5px; font-size: 11px; letter-spacing: 0.04em; }
+      .reset-btn .icon { width: 13px; height: 13px; }
+      .section-head { margin-bottom: 13px; }
+      .section-head__hint { margin-bottom: 3px; font-size: 11px; }
+      .ammo-card { border-radius: 14px; padding-left: 11px; padding-right: 11px; }
+      .ammo-card__name { gap: 7px; letter-spacing: 0.08em; }
+      .ammo-card__en { font-size: 9px; letter-spacing: 0.17em; }
+      .ammo-card__shell { width: clamp(48px, 12.5vw, 60px); }
+      .ammo-card__shell > svg { filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5)); }
+      .ammo-count__line { min-height: 39px; }
+      .ammo-count__num { font-size: clamp(32px, 9vw, 42px); }
+      .ammo-count__caption { font-size: 9px; letter-spacing: 0.16em; }
+      .pick-grid { gap: 5px; margin-top: 10px; }
+      .pick { height: 42px; border-radius: 8px; }
+      .app.is-playing .ammo-card { padding-top: 11px; padding-bottom: 11px; }
+      .app.is-playing .ammo-card__shell { width: 36px; }
+      .app.is-playing .ammo-count__line { min-height: 0; }
+      .app.is-playing .ammo-count__num { font-size: 31px; }
+      .board { border-radius: 16px; padding-left: 11px; padding-right: 11px; }
+      .board__head { margin-bottom: 11px; gap: 8px 10px; }
+      .board__tools { gap: 6px; }
+      .progress { padding: 6px 9px; }
+      .progress__num { font-size: 15px; }
+      .progress__label { font-size: 9px; margin-left: 2px; }
+      .undo-btn { height: 30px; padding: 0 9px; font-size: 10px; }
+      .magazine { padding-top: 34px; padding-bottom: 10px; border-radius: 11px; }
+      .shot-index { height: 17px; margin-top: 4px; font-size: 11px; }
+      .shot-index.is-first { font-size: 12px; }
+      .next-tag { top: -30px; font-size: 10px; gap: 1px; }
+      .next-tag__arrow { width: 7px; height: 7px; border-right-width: 1.5px; border-bottom-width: 1.5px; }
+      .board__rule { margin: 14px 0 10px; font-size: 10px; letter-spacing: 0.15em; }
+      .pool {
+        grid-template-columns: 67px minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: 9px 10px;
+        border-radius: 10px;
+      }
+      .pool__label { gap: 7px; }
+      .pool__name { font-size: 15px; letter-spacing: 0.05em; }
+      .pool__en { display: none; }
+      .pool__num { font-size: 27px; }
+      .pool__count { min-width: 29px; gap: 2px; }
+      .pool__empty { font-size: 9px; }
+      .board__hint { margin-top: 12px; font-size: 11px; }
+      .complete { padding: 11px 12px; margin-top: 12px; }
+      .complete__text strong { font-size: 18px; }
+      .btn-ember { height: 35px; padding: 0 13px; font-size: 11px; }
+      .footer { padding-top: 24px; font-size: 10px; letter-spacing: 0.16em; }
+    }
+    @media (max-width: 380px) {
+      .app { padding-left: 12px; padding-right: 12px; }
+      .brand__seal { width: 34px; height: 34px; }
+      .brand__shell { width: 12px; }
+      .brand__title { font-size: 21px; }
+      .brand__sub { font-size: 8px; letter-spacing: 0.08em; }
+      .reset-btn { height: 31px; padding: 0 9px; font-size: 10px; }
+      .section-head { align-items: flex-start; }
+      .section-head__hint { flex-basis: 100%; margin-bottom: 0; text-align: left; font-size: 10px; }
+      .ammo-card__head { gap: 4px; }
+      .ammo-card__name { font-size: 17px; }
+      .ammo-card__en { font-size: 8px; letter-spacing: 0.1em; }
+      .ammo-card__shell { width: clamp(44px, 12vw, 52px); }
+      .ammo-count__num { font-size: 31px; }
+      .board { padding-left: 9px; padding-right: 9px; }
+      .board__head h2 { font-size: 25px; }
+      .board__tools { gap: 5px; }
+      .undo-btn span { display: none; }
+      .undo-btn { width: 30px; padding: 0; justify-content: center; }
+      .pool { grid-template-columns: 62px minmax(0, 1fr) auto; padding-left: 8px; padding-right: 8px; gap: 6px; }
+      .pool__name { font-size: 14px; }
+      .pool__num { font-size: 25px; }
+      .footer { font-size: 9px; letter-spacing: 0.1em; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="shell-icon" viewBox="0 0 80 168">
+        <!-- plastic hull -->
+        <path d="M13 29H67V137H13Z" fill="var(--shell-hull)" stroke="var(--shell-outline)" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M13 30H23V135H13Z" fill="var(--shell-hull-dark)" opacity=".22"/>
+        <path d="M57 30H67V135H57Z" fill="var(--shell-hull-dark)" opacity=".28"/>
+        <path d="M19 48V121" fill="none" stroke="var(--shell-hull-light)" stroke-width="3.4" stroke-linecap="round" opacity=".4"/>
+
+        <!-- hull ribs -->
+        <g fill="none" stroke="var(--shell-hull-dark)" stroke-width="2.2" stroke-linecap="round" opacity=".36">
+          <path d="M27 52V130"/>
+          <path d="M34 46V130"/>
+          <path d="M46 46V130"/>
+          <path d="M53 52V130"/>
+        </g>
+
+        <!-- top crimp, viewed slightly from above -->
+        <ellipse cx="40" cy="29" rx="27" ry="11.5" fill="var(--shell-hull-light)" stroke="var(--shell-outline)" stroke-width="2"/>
+        <path d="M40 29H67" fill="none" stroke="var(--shell-hull-dark)" stroke-width="1.7" stroke-linecap="round" opacity=".58"/>
+        <path d="M40 29L53.5 38.96" fill="none" stroke="var(--shell-hull-dark)" stroke-width="1.7" stroke-linecap="round" opacity=".58"/>
+        <path d="M40 29L26.5 38.96" fill="none" stroke="var(--shell-hull-dark)" stroke-width="1.7" stroke-linecap="round" opacity=".58"/>
+        <path d="M40 29H13" fill="none" stroke="var(--shell-hull-dark)" stroke-width="1.7" stroke-linecap="round" opacity=".58"/>
+        <path d="M40 29L26.5 19.04" fill="none" stroke="var(--shell-hull-dark)" stroke-width="1.7" stroke-linecap="round" opacity=".58"/>
+        <path d="M40 29L53.5 19.04" fill="none" stroke="var(--shell-hull-dark)" stroke-width="1.7" stroke-linecap="round" opacity=".58"/>
+        <ellipse cx="40" cy="29" rx="3.6" ry="1.6" fill="var(--shell-hull-dark)" opacity=".72"/>
+        <path d="M15.5 34.5C22 41 58 41 64.5 34.5" fill="none" stroke="var(--shell-hull-light)" stroke-width="1.4" opacity=".42"/>
+        <path d="M13 37C24 46 56 46 67 37" fill="none" stroke="var(--shell-hull-dark)" stroke-width="2" opacity=".32"/>
+
+        <!-- gauge stamp -->
+        <circle cx="40" cy="89" r="12" fill="var(--shell-hull)" stroke="var(--shell-ink)" stroke-width="1.4" stroke-opacity=".55"/>
+        <circle cx="40" cy="89" r="9.3" fill="none" stroke="var(--shell-ink)" stroke-width=".7" stroke-dasharray="1.2 2.2" opacity=".43"/>
+        <text x="40" y="93.2" text-anchor="middle" font-family="Bahnschrift, 'DIN Alternate', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing=".2" fill="var(--shell-ink)" opacity=".82">12</text>
+
+        <!-- metal head and rim -->
+        <path d="M10 130H70V150C70 156 66 160 60 160H20C14 160 10 156 10 150Z" fill="var(--shell-base)" stroke="var(--shell-outline)" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 135H48" fill="none" stroke="var(--shell-base-light)" stroke-width="2.4" stroke-linecap="round" opacity=".45"/>
+        <rect x="6.5" y="143" width="67" height="11" rx="5.5" fill="var(--shell-rim)" stroke="var(--shell-outline)" stroke-width="2"/>
+        <path d="M15 147.5H34" fill="none" stroke="var(--shell-base-light)" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+        <path d="M59 147.5H65" fill="none" stroke="var(--shell-base-dark)" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+      </symbol>
+    </defs>
+  </svg>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand__seal" aria-hidden="true">
+          <span class="shell shell--live brand__shell">
+            <svg viewBox="0 0 80 168" focusable="false"><use href="#shell-icon"></use></svg>
+          </span>
+        </span>
+        <div class="brand__copy">
+          <h1 class="brand__title">恶魔轮盘</h1>
+          <p class="brand__sub">BUCKSHOT ROULETTE<span class="dot">·</span>装弹计数</p>
+        </div>
+      </div>
+      <div class="topbar__actions">
+        <span class="ga-chip" aria-hidden="true">12 GA</span>
+        <button class="reset-btn" id="resetBtn" type="button" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.3 6.3"/>
+            <path d="M20 4v7h-7"/>
+          </svg>
+          <span>重新装填</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="setup" aria-labelledby="setupTitle">
+        <div class="section-head">
+          <div class="section-head__title">
+            <span class="eyebrow">LOADOUT</span>
+            <h2 id="setupTitle">装填弹仓</h2>
+          </div>
+          <p class="section-head__hint" id="setupHint" aria-live="polite">实弹与空包弹各选 1–4 发</p>
+        </div>
+
+        <div class="ammo-grid">
+          <article class="ammo-card ammo-card--live" id="liveCard" data-selected="false" aria-labelledby="liveName">
+            <header class="ammo-card__head">
+              <h3 class="ammo-card__name" id="liveName"><span class="ammo-card__dot" aria-hidden="true"></span>实弹</h3>
+              <span class="ammo-card__en" aria-hidden="true">LIVE</span>
+            </header>
+            <div class="ammo-card__stage">
+              <span class="shell shell--live ammo-card__shell" aria-hidden="true">
+                <svg viewBox="0 0 80 168" focusable="false"><use href="#shell-icon"></use></svg>
+              </span>
+              <div class="ammo-count" aria-label="实弹数量">
+                <span class="ammo-count__caption" id="liveCaption">数量</span>
+                <span class="ammo-count__line">
+                  <span class="ammo-count__num" id="liveCount">?</span>
+                  <span class="ammo-count__unit" aria-hidden="true">发</span>
+                </span>
+              </div>
+            </div>
+            <div class="pick-grid" id="livePicker" role="group" aria-label="选择实弹数量">
+              <button class="pick" type="button" data-kind="live" data-count="1" aria-pressed="false">1</button>
+              <button class="pick" type="button" data-kind="live" data-count="2" aria-pressed="false">2</button>
+              <button class="pick" type="button" data-kind="live" data-count="3" aria-pressed="false">3</button>
+              <button class="pick" type="button" data-kind="live" data-count="4" aria-pressed="false">4</button>
+            </div>
+          </article>
+
+          <article class="ammo-card ammo-card--blank" id="blankCard" data-selected="false" aria-labelledby="blankName">
+            <header class="ammo-card__head">
+              <h3 class="ammo-card__name" id="blankName"><span class="ammo-card__dot" aria-hidden="true"></span>空包弹</h3>
+              <span class="ammo-card__en" aria-hidden="true">BLANK</span>
+            </header>
+            <div class="ammo-card__stage">
+              <span class="shell shell--blank ammo-card__shell" aria-hidden="true">
+                <svg viewBox="0 0 80 168" focusable="false"><use href="#shell-icon"></use></svg>
+              </span>
+              <div class="ammo-count" aria-label="空包弹数量">
+                <span class="ammo-count__caption" id="blankCaption">数量</span>
+                <span class="ammo-count__line">
+                  <span class="ammo-count__num" id="blankCount">?</span>
+                  <span class="ammo-count__unit" aria-hidden="true">发</span>
+                </span>
+              </div>
+            </div>
+            <div class="pick-grid" id="blankPicker" role="group" aria-label="选择空包弹数量">
+              <button class="pick" type="button" data-kind="blank" data-count="1" aria-pressed="false">1</button>
+              <button class="pick" type="button" data-kind="blank" data-count="2" aria-pressed="false">2</button>
+              <button class="pick" type="button" data-kind="blank" data-count="3" aria-pressed="false">3</button>
+              <button class="pick" type="button" data-kind="blank" data-count="4" aria-pressed="false">4</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="board" id="board" aria-labelledby="boardTitle" aria-describedby="boardHint" tabindex="-1" hidden>
+        <div class="board__head">
+          <div class="board__title">
+            <span class="eyebrow">CHAMBER</span>
+            <h2 id="boardTitle">弹仓</h2>
+          </div>
+          <div class="board__tools">
+            <span class="progress" id="progress" role="status" aria-live="polite" aria-atomic="true">
+              <span class="progress__num" id="firedCount">0</span><span class="progress__slash">/</span><span class="progress__total" id="totalCount">0</span><span class="progress__label">已击发</span>
+            </span>
+            <button class="undo-btn" id="undoBtn" type="button" aria-label="撤销上一步" aria-disabled="true">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 7 4 12l5 5"/>
+                <path d="M4 12h10a6 6 0 0 1 6 6"/>
+              </svg>
+              <span>撤销</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="magazine" id="magazine" role="list" aria-label="弹仓中的子弹，从左到右；白色子弹可点击预知颜色"></div>
+
+        <div class="board__rule" aria-hidden="true">
+          <span></span>
+          <em>选择击发结果</em>
+          <span></span>
+        </div>
+
+        <div class="pools" aria-label="击发结果选择">
+          <button class="pool pool--live" id="poolLive" type="button" aria-disabled="true">
+            <span class="pool__label">
+              <span class="pool__dot" aria-hidden="true"></span>
+              <span class="pool__name">实弹<small class="pool__en">LIVE</small></span>
+            </span>
+            <span class="pool__shells" id="livePoolShells" aria-hidden="true"></span>
+            <span class="pool__count" aria-hidden="true">
+              <span class="pool__num" id="liveRemain">0</span><span class="pool__unit">发</span>
+            </span>
+          </button>
+
+          <button class="pool pool--blank" id="poolBlank" type="button" aria-disabled="true">
+            <span class="pool__label">
+              <span class="pool__dot" aria-hidden="true"></span>
+              <span class="pool__name">空包弹<small class="pool__en">BLANK</small></span>
+            </span>
+            <span class="pool__shells" id="blankPoolShells" aria-hidden="true"></span>
+            <span class="pool__count" aria-hidden="true">
+              <span class="pool__num" id="blankRemain">0</span><span class="pool__unit">发</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="fire-action" id="fireAction" hidden>
+          <span class="fire-action__text" id="fireActionText">下一发已预知为<strong>实弹</strong></span>
+          <button class="fire-next-btn" id="fireNextBtn" type="button" aria-label="确认已击发并跳到下一发">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7"/>
+            </svg>
+            <span>已击发</span>
+          </button>
+        </div>
+
+        <p class="board__hint" id="boardHint">点彩色行记录下一发；点白色子弹预知颜色。</p>
+
+        <div class="complete" id="completeBanner" role="status" hidden>
+          <div class="complete__text">
+            <strong>弹仓已空</strong>
+            <span>全部 <span id="completeTotal">0</span> 发子弹已击发</span>
+          </div>
+          <button class="btn-ember" id="reloadBtn" type="button">装填下一轮</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer" aria-hidden="true">
+      <span></span>
+      <span>每一发，皆有记录</span>
+      <span></span>
+    </footer>
+  </div>
+
+  <div class="pop-backdrop" id="colorBackdrop" aria-hidden="true" hidden></div>
+  <div class="color-pop" id="colorPop" role="dialog" aria-modal="true" aria-labelledby="colorPopKicker colorPopTitle" hidden>
+    <span class="color-pop__arrow" aria-hidden="true"></span>
+    <div class="color-pop__head">
+      <div class="color-pop__heading">
+        <span class="color-pop__kicker" id="colorPopKicker">电话预知</span>
+        <strong class="color-pop__title" id="colorPopTitle">第 1 发 · 选择颜色</strong>
+      </div>
+      <button class="color-pop__close" id="colorPopClose" type="button" aria-label="取消选择">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="color-pop__choices">
+      <button class="color-choice color-choice--live" id="choiceLive" type="button" data-choice-kind="live">
+        <span class="color-choice__icon" aria-hidden="true">
+          <span class="shell shell--live">
+            <svg viewBox="0 0 80 168" focusable="false"><use href="#shell-icon"></use></svg>
+          </span>
+        </span>
+        <span class="color-choice__copy">
+          <span class="color-choice__name">实弹</span>
+          <span class="color-choice__remain">余 0 发</span>
+        </span>
+      </button>
+      <button class="color-choice color-choice--blank" id="choiceBlank" type="button" data-choice-kind="blank">
+        <span class="color-choice__icon" aria-hidden="true">
+          <span class="shell shell--blank">
+            <svg viewBox="0 0 80 168" focusable="false"><use href="#shell-icon"></use></svg>
+          </span>
+        </span>
+        <span class="color-choice__copy">
+          <span class="color-choice__name">空包弹</span>
+          <span class="color-choice__remain">余 0 发</span>
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const shellMarkup = (kind, className = '') => {
+        const cls = ['shell', `shell--${kind}`, className].filter(Boolean).join(' ');
+        return `<span class="${cls}" aria-hidden="true"><svg viewBox="0 0 80 168" focusable="false"><use href="#shell-icon"></use></svg></span>`;
+      };
+
+      const els = {
+        app: document.getElementById('app'),
+        resetBtn: document.getElementById('resetBtn'),
+        setupHint: document.getElementById('setupHint'),
+        board: document.getElementById('board'),
+        boardHint: document.getElementById('boardHint'),
+        fireAction: document.getElementById('fireAction'),
+        fireActionText: document.getElementById('fireActionText'),
+        fireNextBtn: document.getElementById('fireNextBtn'),
+        magazine: document.getElementById('magazine'),
+        firedCount: document.getElementById('firedCount'),
+        totalCount: document.getElementById('totalCount'),
+        undoBtn: document.getElementById('undoBtn'),
+        progress: document.getElementById('progress'),
+        poolLive: document.getElementById('poolLive'),
+        poolBlank: document.getElementById('poolBlank'),
+        livePoolShells: document.getElementById('livePoolShells'),
+        blankPoolShells: document.getElementById('blankPoolShells'),
+        liveRemain: document.getElementById('liveRemain'),
+        blankRemain: document.getElementById('blankRemain'),
+        completeBanner: document.getElementById('completeBanner'),
+        completeTotal: document.getElementById('completeTotal'),
+        reloadBtn: document.getElementById('reloadBtn'),
+        liveCard: document.getElementById('liveCard'),
+        blankCard: document.getElementById('blankCard'),
+        livePicker: document.getElementById('livePicker'),
+        blankPicker: document.getElementById('blankPicker'),
+        liveCount: document.getElementById('liveCount'),
+        blankCount: document.getElementById('blankCount'),
+        liveCaption: document.getElementById('liveCaption'),
+        blankCaption: document.getElementById('blankCaption'),
+        colorBackdrop: document.getElementById('colorBackdrop'),
+        colorPop: document.getElementById('colorPop'),
+        colorPopTitle: document.getElementById('colorPopTitle'),
+        colorPopClose: document.getElementById('colorPopClose'),
+        choiceLive: document.getElementById('choiceLive'),
+        choiceBlank: document.getElementById('choiceBlank'),
+      };
+
+      const kinds = ['live', 'blank'];
+      const meta = {
+        live: {
+          label: '实弹',
+          card: els.liveCard,
+          picker: els.livePicker,
+          count: els.liveCount,
+          caption: els.liveCaption,
+          pool: els.poolLive,
+          poolShells: els.livePoolShells,
+          poolNum: els.liveRemain,
+          choice: els.choiceLive,
+          choiceRemain: els.choiceLive.querySelector('.color-choice__remain'),
+        },
+        blank: {
+          label: '空包弹',
+          card: els.blankCard,
+          picker: els.blankPicker,
+          count: els.blankCount,
+          caption: els.blankCaption,
+          pool: els.poolBlank,
+          poolShells: els.blankPoolShells,
+          poolNum: els.blankRemain,
+          choice: els.choiceBlank,
+          choiceRemain: els.choiceBlank.querySelector('.color-choice__remain'),
+        },
+      };
+
+      const state = {
+        phase: 'setup', // setup | playing | complete
+        pick: { live: null, blank: null },
+        remaining: { live: 0, blank: 0 },
+        shells: [],
+        fired: [],
+        history: [],
+        selectedIndex: null,
+      };
+
+      let chooserTrigger = null;
+
+      const NEXT_TAG_MARKUP = [
+        '<span class="next-tag" aria-hidden="true">',
+        '<span class="next-tag__text">下一发</span>',
+        '<span class="next-tag__arrow"></span>',
+        '</span>',
+      ].join('');
+
+      const firstUnfired = () => state.fired.indexOf(false);
+
+      const makeSnapshot = () => ({
+        shells: [...state.shells],
+        fired: [...state.fired],
+        remaining: { ...state.remaining },
+        phase: state.phase,
+      });
+
+      const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const animate = (el, keyframes, options) => {
+        if (!el || typeof el.animate !== 'function' || reducedMotion()) return;
+        el.animate(keyframes, options);
+      };
+
+      const bumpNumber = (el) => {
+        animate(
+          el,
+          [
+            { transform: 'translateY(0) scale(1)' },
+            { transform: 'translateY(-3px) scale(1.18)', offset: 0.38 },
+            { transform: 'translateY(0) scale(1)' },
+          ],
+          { duration: 330, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+        );
+      };
+
+      const setHint = () => {
+        if (state.phase !== 'setup') {
+          els.setupHint.textContent = `装填完成 · 共 ${state.shells.length} 发`;
+          return;
+        }
+        const { live, blank } = state.pick;
+        if (live === null && blank === null) {
+          els.setupHint.textContent = '实弹与空包弹各选 1–4 发';
+        } else if (live !== null && blank === null) {
+          els.setupHint.textContent = `已选实弹 ${live} 发 · 还需选择空包弹`;
+        } else if (live === null && blank !== null) {
+          els.setupHint.textContent = `已选空包弹 ${blank} 发 · 还需选择实弹`;
+        } else {
+          els.setupHint.textContent = '准备装填…';
+        }
+      };
+
+      const renderSetup = () => {
+        const inGame = state.phase !== 'setup';
+        els.app.classList.toggle('is-playing', inGame);
+        els.resetBtn.hidden = !inGame;
+        els.board.hidden = !inGame;
+
+        kinds.forEach((kind) => {
+          const m = meta[kind];
+          const value = inGame ? state.remaining[kind] : state.pick[kind];
+          m.count.textContent = value === null ? '?' : String(value);
+          m.card.dataset.selected = String(value !== null);
+          m.card.classList.toggle('is-exhausted', inGame && state.remaining[kind] === 0);
+          m.caption.textContent = inGame ? '剩余' : '数量';
+          m.picker.hidden = inGame;
+          m.picker.querySelectorAll('.pick').forEach((button) => {
+            button.setAttribute('aria-pressed', String(!inGame && Number(button.dataset.count) === state.pick[kind]));
+          });
+        });
+
+        setHint();
+      };
+
+      const renderMagazine = () => {
+        const nextIndex = firstUnfired();
+        let shotOrder = 0;
+
+        els.magazine.innerHTML = state.shells.map((kind, index) => {
+          const fired = state.fired[index];
+          const isNext = index === nextIndex;
+
+          if (fired) {
+            return [
+              `<div class="magazine__slot is-fired" role="listitem" data-index="${index}" aria-label="第 ${index + 1} 发：${kind ? meta[kind].label : '已击发'}，已击发">`,
+              shellMarkup(kind || 'empty', 'shell--chamber'),
+              '<span class="shot-index is-fired" aria-hidden="true"></span>',
+              '</div>',
+            ].join('');
+          }
+
+          shotOrder += 1;
+          const orderMarkup = `<span class="shot-index${isNext ? ' is-first' : ''}" aria-hidden="true">${shotOrder}</span>`;
+          const nextMarkup = isNext ? NEXT_TAG_MARKUP : '';
+
+          if (!kind) {
+            return [
+              `<div class="magazine__slot${isNext ? ' is-next' : ''}" role="listitem" data-index="${index}">`,
+              nextMarkup,
+              `<button class="slot-btn slot-btn--empty" type="button" data-index="${index}" aria-label="第 ${index + 1} 发：未标记${isNext ? '，下一发' : ''}，点击选择颜色" aria-haspopup="dialog" aria-controls="colorPop" aria-expanded="false" title="选择这一发的颜色（电话预知）">`,
+              shellMarkup('empty', 'shell--chamber'),
+              '</button>',
+              orderMarkup,
+              '</div>',
+            ].join('');
+          }
+
+          if (isNext) {
+            return [
+              `<div class="magazine__slot is-next" role="listitem" data-index="${index}">`,
+              nextMarkup,
+              `<button class="slot-btn slot-btn--fire" type="button" data-index="${index}" aria-label="第 ${index + 1} 发：${meta[kind].label}，下一发，点击确认击发" title="点击确认击发">`,
+              shellMarkup(kind, 'shell--chamber'),
+              '</button>',
+              orderMarkup,
+              '</div>',
+            ].join('');
+          }
+
+          return [
+            `<div class="magazine__slot" role="listitem" data-index="${index}" aria-label="第 ${index + 1} 发：${meta[kind].label}">`,
+            shellMarkup(kind, 'shell--chamber'),
+            orderMarkup,
+            '</div>',
+          ].join('');
+        }).join('');
+      };
+
+      const renderPools = () => {
+        const nextIndex = firstUnfired();
+        const nextKind = nextIndex === -1 ? null : state.shells[nextIndex];
+
+        kinds.forEach((kind) => {
+          const m = meta[kind];
+          const amount = state.remaining[kind];
+          const lockedForKnown = nextKind !== null;
+          const unavailable = state.phase === 'complete' || amount === 0 || lockedForKnown;
+
+          let label;
+          if (lockedForKnown) {
+            label = `${m.label}不可用：下一发已预知为${meta[nextKind].label}，请先击发该发`;
+          } else if (amount === 0) {
+            label = `${m.label}已用尽`;
+          } else {
+            label = `标记一发${m.label}，剩余 ${amount} 发`;
+          }
+
+          m.pool.setAttribute('aria-disabled', String(unavailable));
+          m.pool.setAttribute('aria-label', label);
+          m.pool.title = lockedForKnown ? '请先点击下一发已预知的子弹确认击发' : '';
+          m.poolNum.textContent = String(amount);
+          m.poolShells.innerHTML = amount > 0
+            ? Array.from({ length: amount }, () => shellMarkup(kind, 'shell--pool')).join('')
+            : '<span class="pool__empty">已用尽</span>';
+        });
+      };
+
+      const renderBoard = () => {
+        const total = state.shells.length;
+        const firedCount = state.fired.filter(Boolean).length;
+        const completed = state.phase === 'complete';
+        const nextIndex = firstUnfired();
+        const nextKind = nextIndex === -1 ? null : state.shells[nextIndex];
+
+        const showKnownAction = !completed && nextKind !== null;
+
+        renderMagazine();
+        renderPools();
+        els.firedCount.textContent = String(firedCount);
+        els.totalCount.textContent = String(total);
+        els.completeTotal.textContent = String(total);
+        els.boardHint.hidden = completed || showKnownAction;
+        if (!completed && !showKnownAction) {
+          els.boardHint.textContent = '点彩色行记录下一发；点白色子弹预知颜色。';
+        }
+        els.fireAction.hidden = !showKnownAction;
+        if (showKnownAction) {
+          els.fireActionText.innerHTML = `下一发已预知为<strong>${meta[nextKind].label}</strong>`;
+          els.fireNextBtn.setAttribute('aria-label', `确认下一发${meta[nextKind].label}已击发，跳到下一发`);
+          els.fireNextBtn.title = '确认已击发并跳到下一发';
+        }
+        if (completed) {
+          els.board.removeAttribute('aria-describedby');
+        } else if (showKnownAction) {
+          els.board.setAttribute('aria-describedby', 'fireActionText');
+        } else {
+          els.board.setAttribute('aria-describedby', 'boardHint');
+        }
+        els.completeBanner.hidden = !completed;
+        els.undoBtn.setAttribute('aria-disabled', String(state.history.length === 0));
+        els.board.classList.toggle('is-complete', completed);
+      };
+
+      const renderAll = () => {
+        renderSetup();
+        if (state.phase !== 'setup') renderBoard();
+      };
+
+      const animateSlot = (index, mode) => {
+        if (index < 0) return;
+        const slot = els.magazine.querySelector(`[data-index="${index}"]`);
+        const shell = slot ? slot.querySelector('.shell') : null;
+        if (!shell) return;
+
+        if (mode === 'mark') {
+          animate(
+            shell,
+            [
+              { transform: 'rotateY(-84deg) scale(0.86)', opacity: 0.35, filter: 'brightness(1.65)' },
+              { transform: 'rotateY(8deg) scale(1.05)', opacity: 1, filter: 'brightness(1.1)', offset: 0.7 },
+              { transform: 'rotateY(0deg) scale(1)', opacity: 1, filter: 'brightness(1)' },
+            ],
+            { duration: 430, easing: 'cubic-bezier(0.2, 0.72, 0.2, 1)' }
+          );
+        } else if (mode === 'mark-fire') {
+          animate(
+            shell,
+            [
+              { transform: 'rotateY(-84deg) scale(0.86)', opacity: 0.35, filter: 'brightness(1.65)' },
+              { transform: 'rotateY(8deg) scale(1.05)', opacity: 0.9, filter: 'brightness(1.1)', offset: 0.65 },
+              { transform: 'rotateY(0deg) scale(1)', opacity: 0.32, filter: 'brightness(1)' },
+            ],
+            { duration: 430, easing: 'cubic-bezier(0.2, 0.72, 0.2, 1)' }
+          );
+        } else if (mode === 'fire') {
+          animate(
+            shell,
+            [
+              { transform: 'scale(1)', opacity: 1, filter: 'brightness(1)' },
+              { transform: 'scale(1.06)', opacity: 0.72, filter: 'brightness(1.35)', offset: 0.45 },
+              { transform: 'scale(1)', opacity: 0.32, filter: 'brightness(1)' },
+            ],
+            { duration: 360, easing: 'ease-out' }
+          );
+        } else {
+          animate(
+            shell,
+            [
+              { transform: 'rotateY(48deg) scale(0.92)', opacity: 0.35 },
+              { transform: 'rotateY(0deg) scale(1)', opacity: 1 },
+            ],
+            { duration: 300, easing: 'cubic-bezier(0.2, 0.72, 0.2, 1)' }
+          );
+        }
+      };
+
+      const animatePoolFeedback = (pool) => {
+        animate(
+          pool,
+          [
+            { filter: 'brightness(1.22)' },
+            { filter: 'brightness(1)' },
+          ],
+          { duration: 280, easing: 'ease-out' }
+        );
+      };
+
+      const chooserFocusables = () =>
+        Array.from(els.colorPop.querySelectorAll('button:not(:disabled)'));
+
+      const positionChooser = (trigger) => {
+        const margin = 12;
+        const gap = 14;
+        const rect = trigger.getBoundingClientRect();
+        const pop = els.colorPop;
+
+        pop.style.left = '0px';
+        pop.style.top = '0px';
+        const popRect = pop.getBoundingClientRect();
+
+        let placement = 'above';
+        let top = rect.top - popRect.height - gap;
+        if (top < margin) {
+          placement = 'below';
+          top = rect.bottom + gap;
+          if (top + popRect.height > window.innerHeight - margin) {
+            top = Math.max(margin, window.innerHeight - popRect.height - margin);
+          }
+        }
+
+        const maxLeft = Math.max(margin, window.innerWidth - popRect.width - margin);
+        const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - popRect.width / 2), maxLeft);
+        const arrowX = Math.min(Math.max(rect.left + rect.width / 2 - left, 18), popRect.width - 18);
+
+        pop.dataset.placement = placement;
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+        pop.style.setProperty('--arrow-x', `${Math.round(arrowX)}px`);
+      };
+
+      const closeChooser = ({ restoreFocus = true, preventScroll = false } = {}) => {
+        if (state.selectedIndex === null) return;
+        const trigger = chooserTrigger;
+
+        state.selectedIndex = null;
+        chooserTrigger = null;
+        els.app.inert = false;
+        els.colorBackdrop.hidden = true;
+        els.colorPop.hidden = true;
+
+        if (trigger) {
+          trigger.classList.remove('is-open');
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+
+        if (restoreFocus && trigger && trigger.isConnected) {
+          trigger.focus({ preventScroll });
+        }
+      };
+
+      const openChooser = (index, trigger) => {
+        if (state.phase === 'setup' || state.phase === 'complete') return;
+        if (state.shells[index] !== null || state.fired[index]) return;
+        if (state.selectedIndex !== null) closeChooser({ restoreFocus: false });
+
+        kinds.forEach((kind) => {
+          const m = meta[kind];
+          const amount = state.remaining[kind];
+          m.choice.disabled = amount === 0;
+          m.choice.setAttribute('aria-label', amount === 0
+            ? `${m.label}已用尽`
+            : `标记为${m.label}，剩余 ${amount} 发`);
+          m.choiceRemain.textContent = amount === 0 ? '已用尽' : `余 ${amount} 发`;
+        });
+
+        state.selectedIndex = index;
+        chooserTrigger = trigger;
+        trigger.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+        els.colorPopTitle.textContent = `第 ${index + 1} 发 · 选择颜色`;
+
+        els.colorPop.hidden = false;
+        els.colorBackdrop.hidden = false;
+        els.colorPop.style.visibility = 'hidden';
+        positionChooser(trigger);
+        els.colorPop.style.visibility = '';
+        els.app.inert = true;
+
+        animate(
+          els.colorBackdrop,
+          [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 180, easing: 'ease-out' }
+        );
+        animate(
+          els.colorPop,
+          [
+            { opacity: 0, transform: `translateY(${els.colorPop.dataset.placement === 'above' ? '6px' : '-6px'}) scale(0.97)` },
+            { opacity: 1, transform: 'translateY(0) scale(1)' },
+          ],
+          { duration: 190, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+        );
+
+        const firstChoice = [meta.live.choice, meta.blank.choice].find((button) => !button.disabled);
+        (firstChoice || els.colorPopClose).focus({ preventScroll: true });
+      };
+
+      const handleChooserViewportChange = () => {
+        if (state.selectedIndex === null) return;
+        closeChooser({ restoreFocus: true, preventScroll: true });
+      };
+
+      const handleChooserKeydown = (event) => {
+        if (state.selectedIndex === null) return;
+
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeChooser();
+          return;
+        }
+
+        if (event.key !== 'Tab') return;
+        const focusables = chooserFocusables();
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+
+        if (event.shiftKey) {
+          if (active === first || !els.colorPop.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !els.colorPop.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      };
+
+      const focusAfterChooserMark = (appliedIndex) => {
+        const whiteButtons = Array.from(els.magazine.querySelectorAll('.slot-btn--empty'));
+        const nextWhite = whiteButtons.find((button) => Number(button.dataset.index) > appliedIndex) || whiteButtons[0];
+        if (nextWhite) {
+          nextWhite.focus({ preventScroll: true });
+        } else {
+          els.board.focus({ preventScroll: true });
+        }
+      };
+
+      const focusNextAction = () => {
+        const index = firstUnfired();
+        if (index !== -1) {
+          if (state.shells[index] !== null) {
+            if (!els.fireNextBtn.hidden) {
+              els.fireNextBtn.focus({ preventScroll: true });
+              return;
+            }
+            const button = els.magazine.querySelector(`[data-index="${index}"] .slot-btn--fire`);
+            if (button) {
+              button.focus({ preventScroll: true });
+              return;
+            }
+          } else {
+            const actionRow = [meta.live.pool, meta.blank.pool].find((pool) => pool.getAttribute('aria-disabled') !== 'true');
+            if (actionRow) {
+              actionRow.focus({ preventScroll: true });
+              return;
+            }
+          }
+        }
+        els.board.focus({ preventScroll: true });
+      };
+
+      const startRound = () => {
+        if (state.pick.live === null || state.pick.blank === null) return;
+
+        state.phase = 'playing';
+        state.remaining = { live: state.pick.live, blank: state.pick.blank };
+        state.shells = Array(state.pick.live + state.pick.blank).fill(null);
+        state.fired = Array(state.pick.live + state.pick.blank).fill(false);
+        state.history = [];
+
+        els.board.hidden = false;
+        els.resetBtn.hidden = false;
+        renderAll();
+
+        animate(
+          els.board,
+          [
+            { opacity: 0, transform: 'translateY(16px) scale(0.995)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' },
+          ],
+          { duration: 500, easing: 'cubic-bezier(0.2, 0.75, 0.2, 1)' }
+        );
+
+        requestAnimationFrame(() => {
+          if (state.phase !== 'setup') els.board.focus({ preventScroll: true });
+        });
+      };
+
+      const mark = (kind, index = null) => {
+        if (state.phase === 'setup' || state.phase === 'complete') return false;
+        if (state.remaining[kind] <= 0) return false;
+
+        const fromChooser = index !== null;
+        if (state.selectedIndex !== null) closeChooser({ restoreFocus: false });
+
+        let targetIndex = index;
+        if (targetIndex === null) {
+          targetIndex = firstUnfired();
+          if (targetIndex === -1) return false;
+          if (state.shells[targetIndex] !== null) return false;
+        }
+
+        if (
+          targetIndex < 0 ||
+          targetIndex >= state.shells.length ||
+          state.shells[targetIndex] !== null ||
+          state.fired[targetIndex]
+        ) {
+          return false;
+        }
+
+        state.history.push(makeSnapshot());
+        state.shells[targetIndex] = kind;
+        state.remaining[kind] -= 1;
+
+        if (!fromChooser) {
+          state.fired[targetIndex] = true;
+          if (!state.fired.includes(false)) state.phase = 'complete';
+        }
+
+        renderAll();
+        animateSlot(targetIndex, fromChooser ? 'mark' : 'mark-fire');
+        bumpNumber(meta[kind].count);
+        bumpNumber(meta[kind].poolNum);
+        animatePoolFeedback(meta[kind].pool);
+
+        if (fromChooser) {
+          focusAfterChooserMark(targetIndex);
+        } else if (state.phase !== 'complete') {
+          const nextIndex = firstUnfired();
+          if (nextIndex !== -1 && state.shells[nextIndex] !== null) focusNextAction();
+        }
+        return true;
+      };
+
+      const fireKnown = (index) => {
+        if (state.phase === 'setup' || state.phase === 'complete') return false;
+        const nextIndex = firstUnfired();
+        if (nextIndex === -1 || index !== nextIndex) return false;
+        if (state.shells[index] === null || state.fired[index]) return false;
+
+        state.history.push(makeSnapshot());
+        state.fired[index] = true;
+        if (!state.fired.includes(false)) state.phase = 'complete';
+
+        renderAll();
+        animateSlot(index, 'fire');
+        focusNextAction();
+        return true;
+      };
+
+      const undo = () => {
+        if (state.phase === 'setup') return;
+        if (state.selectedIndex !== null) closeChooser({ restoreFocus: false });
+        if (state.history.length === 0) return;
+
+        const entry = state.history.pop();
+        let changedIndex = -1;
+        for (let i = 0; i < state.shells.length; i += 1) {
+          if (state.shells[i] !== entry.shells[i] || state.fired[i] !== entry.fired[i]) {
+            changedIndex = i;
+            break;
+          }
+        }
+        const previousRemaining = { ...state.remaining };
+
+        state.shells = entry.shells;
+        state.fired = entry.fired;
+        state.remaining = entry.remaining;
+        state.phase = entry.phase;
+
+        renderAll();
+        if (changedIndex !== -1) animateSlot(changedIndex, 'undo');
+        kinds.forEach((kind) => {
+          if (previousRemaining[kind] !== state.remaining[kind]) {
+            bumpNumber(meta[kind].count);
+            bumpNumber(meta[kind].poolNum);
+          }
+        });
+      };
+
+      const reset = () => {
+        if (state.selectedIndex !== null) closeChooser({ restoreFocus: false });
+
+        state.phase = 'setup';
+        state.pick = { live: null, blank: null };
+        state.remaining = { live: 0, blank: 0 };
+        state.shells = [];
+        state.fired = [];
+        state.history = [];
+
+        els.completeBanner.hidden = true;
+        els.boardHint.hidden = false;
+
+        renderSetup();
+        renderBoard();
+
+        const firstPick = els.livePicker.querySelector('.pick');
+        if (firstPick) firstPick.focus();
+      };
+
+      // Setup pickers
+      document.querySelectorAll('.pick').forEach((button) => {
+        button.addEventListener('click', () => {
+          if (state.phase !== 'setup') return;
+          const kind = button.dataset.kind;
+          const count = Number(button.dataset.count);
+          state.pick[kind] = count;
+          renderSetup();
+          if (state.pick.live !== null && state.pick.blank !== null) startRound();
+        });
+      });
+
+      // Board actions
+      els.poolLive.addEventListener('click', () => mark('live'));
+      els.poolBlank.addEventListener('click', () => mark('blank'));
+      els.fireNextBtn.addEventListener('click', () => {
+        const index = firstUnfired();
+        if (index !== -1) fireKnown(index);
+      });
+      els.undoBtn.addEventListener('click', undo);
+      els.resetBtn.addEventListener('click', reset);
+      els.reloadBtn.addEventListener('click', reset);
+
+      // White shell pre-read and firing a pre-coloured next shell
+      els.magazine.addEventListener('click', (event) => {
+        const fireButton = event.target.closest('.slot-btn--fire');
+        if (fireButton && els.magazine.contains(fireButton)) {
+          fireKnown(Number(fireButton.dataset.index));
+          return;
+        }
+
+        const button = event.target.closest('.slot-btn--empty');
+        if (!button || !els.magazine.contains(button)) return;
+        const index = Number(button.dataset.index);
+        if (state.selectedIndex === index) {
+          closeChooser();
+        } else {
+          openChooser(index, button);
+        }
+      });
+      els.colorPopClose.addEventListener('click', () => closeChooser());
+      els.colorBackdrop.addEventListener('click', () => closeChooser());
+      kinds.forEach((kind) => {
+        meta[kind].choice.addEventListener('click', () => {
+          if (state.selectedIndex === null) return;
+          mark(kind, state.selectedIndex);
+        });
+      });
+      document.addEventListener('keydown', handleChooserKeydown);
+      window.addEventListener('scroll', handleChooserViewportChange, true);
+      window.addEventListener('resize', handleChooserViewportChange);
+
+      // Initial paint
+      renderSetup();
+    })();
+  </script>
+</body>
+</html>
